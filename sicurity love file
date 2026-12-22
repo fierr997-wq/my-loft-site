@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Письмо из галактики</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', sans-serif; }
+
+  #intro {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at center, #1a0a2e 0%, #000 70%);
+    cursor: pointer; transition: opacity 1s ease;
+  }
+  #intro.hidden { opacity: 0; pointer-events: none; }
+
+  .envelope {
+    width: 280px; height: 180px; position: relative;
+    background: linear-gradient(135deg, #2b1055, #7597de);
+    border-radius: 12px; box-shadow: 0 0 60px rgba(180,120,255,.6);
+    display: flex; align-items: center; justify-content: center;
+    animation: pulse 2.5s infinite ease-in-out;
+  }
+  .envelope::before {
+    content: ''; position: absolute; top: 0; left: 0;
+    border-left: 140px solid transparent;
+    border-right: 140px solid transparent;
+    border-top: 90px solid rgba(255,255,255,.15);
+    border-radius: 12px 12px 0 0;
+  }
+  .envelope span {
+    color: #fff; font-size: 15px; letter-spacing: 2px;
+    text-transform: uppercase; z-index: 2; text-align: center; padding: 0 20px;
+  }
+  @keyframes pulse {
+    0%,100% { transform: scale(1); box-shadow: 0 0 40px rgba(180,120,255,.5); }
+    50% { transform: scale(1.05); box-shadow: 0 0 80px rgba(255,150,255,.9); }
+  }
+
+  #scene { position: fixed; inset: 0; }
+
+  #wish {
+    position: fixed; left: 50%; bottom: 6%; transform: translateX(-50%);
+    max-width: 85%; text-align: center; color: #fff;
+    font-size: 16px; line-height: 1.6;
+    text-shadow: 0 0 12px rgba(255,150,255,.9);
+    opacity: 0; transition: opacity 2s ease 1s; pointer-events: none;
+    z-index: 5;
+  }
+  #wish.show { opacity: 1; }
+
+  #hint {
+    position: fixed; right: 16px; bottom: 16px; color: rgba(255,255,255,.45);
+    font-size: 11px; z-index: 5;
+  }
+</style>
+</head>
+<body>
+
+<div id="intro">
+  <div class="envelope">
+    <span>Открой меня 💌</span>
+  </div>
+</div>
+
+<div id="scene"></div>
+
+<div id="wish">
+  <!-- ВСТАВЬТЕ ВАШЕ ПОЖЕЛАНИЕ ЗДЕСЬ -->
+  С днём рождения, любимый! ✨<br/>
+  Пусть наша вселенная будет бесконечной, как эта галактика.
+</div>
+
+<div id="hint">Крути мышкой • Колесо — приблизить • Перетаскивай — двигать</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const container = document.getElementById('scene');
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.05, 5000);
+camera.position.set(0, 40, 150);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x000000);
+container.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.rotateSpeed = 0.6;
+controls.zoomSpeed = 1.0;
+controls.minDistance = 0.5;
+controls.maxDistance = 600;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.3;
+controls.enablePan = true;
+
+// ---------- ТЕКСТУРА: БЕЛЫЕ СЛОВА НА ЧЁРНОМ ----------
+function makeWordTexture(text) {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 110px Segoe UI, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, size / 2, size / 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const texLove = makeWordTexture('I LOVE YOU');
+const texBday = makeWordTexture('HAPPY BIRTHDAY');
+
+// ---------- ГАЛАКТИКА ----------
+const parameters = {
+  count: 120000,
+  radius: 90,
+  branches: 5,
+  spin: 1.2,
+  randomness: 0.4,
+  randomnessPower: 3,
+  insideColor: 0xffb3e6,
+  outsideColor: 0x6fa8ff
+};
+
+const geometry = new THREE.BufferGeometry();
+const positions = new Float32Array(parameters.count * 3);
+const colors = new Float32Array(parameters.count * 3);
+const sizes = new Float32Array(parameters.count);
+const texIndices = new Float32Array(parameters.count);
+
+const colorInside = new THREE.Color(parameters.insideColor);
+const colorOutside = new THREE.Color(parameters.outsideColor);
+
+for (let i = 0; i < parameters.count; i++) {
+  const i3 = i * 3;
+  const r = Math.pow(Math.random(), 1.3) * parameters.radius;
+  const branchAngle = (i % parameters.branches) / parameters.branches * Math.PI * 2;
+  const spinAngle = r * parameters.spin * 0.06;
+
+  const rand = () =>
+    Math.pow(Math.random(), parameters.randomnessPower) *
+    (Math.random() < 0.5 ? 1 : -1) *
+    parameters.randomness *
+    r;
+
+  const x = Math.cos(branchAngle + spinAngle) * r + rand();
+  const y = rand() * 0.35;
+  const z = Math.sin(branchAngle + spinAngle) * r + rand();
+
+  positions[i3] = x;
+  positions[i3 + 1] = y;
+  positions[i3 + 2] = z;
+
+  const mixed = colorInside.clone().lerp(colorOutside, r / parameters.radius);
+  colors[i3] = mixed.r;
+  colors[i3 + 1] = mixed.g;
+  colors[i3 + 2] = mixed.b;
+
+  sizes[i] = Math.random() * 0.7 + 0.4;
+  texIndices[i] = Math.random() < 0.65 ? 0 : 1;
+}
+
+geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+geometry.setAttribute('aTex', new THREE.BufferAttribute(texIndices, 1));
+
+const vertexShader = `
+  attribute float aSize;
+  attribute float aTex;
+  varying vec3 vColor;
+  varying float vTex;
+  void main() {
+    vColor = color;
+    vTex = aTex;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    float dist = max(-mvPosition.z, 0.05);
+    float size = aSize * (180.0 / dist);
+    gl_PointSize = clamp(size, 3.0, 180.0);
+    if (dist < 0.5) gl_PointSize = 180.0;
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const fragmentShader = `
+  uniform sampler2D uTex0;
+  uniform sampler2D uTex1;
+  varying vec3 vColor;
+  varying float vTex;
+  void main() {
+    // Переворачиваем Y, чтобы текст был НЕ вверх ногами
+    vec2 uv = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y);
+    float m0 = texture2D(uTex0, uv).r;
+    float m1 = texture2D(uTex1, uv).r;
+    float mask = mix(m0, m1, step(0.5, vTex));
+    if (mask < 0.08) discard;
+    gl_FragColor = vec4(vColor * (0.5 + mask), mask);
+  }
+`;
+
+const material = new THREE.ShaderMaterial({
+  vertexShader,
+  fragmentShader,
+  uniforms: {
+    uTex0: { value: texLove },
+    uTex1: { value: texBday }
+  },
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  vertexColors: true
+});
+
+const galaxy = new THREE.Points(geometry, material);
+scene.add(galaxy);
+
+// ---------- ЗВЁЗДЫ ----------
+const starGeo = new THREE.BufferGeometry();
+const starCount = 3500;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount * 3; i++) {
+  starPos[i] = (Math.random() - 0.5) * 1600;
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.0, sizeAttenuation: true });
+scene.add(new THREE.Points(starGeo, starMat));
+
+// ---------- ЯДРО ----------
+const coreMat = new THREE.SpriteMaterial({
+  map: (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,230,255,1)');
+    g.addColorStop(0.25, 'rgba(255,150,220,0.55)');
+    g.addColorStop(1, 'rgba(255,150,220,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })(),
+  blending: THREE.AdditiveBlending,
+  depthWrite: false
+});
+const core = new THREE.Sprite(coreMat);
+core.scale.set(14, 14, 1);
+scene.add(core);
+
+// ---------- ОТКРЫТИЕ ----------
+const intro = document.getElementById('intro');
+const wish = document.getElementById('wish');
+
+intro.addEventListener('click', () => {
+  intro.classList.add('hidden');
+  setTimeout(() => wish.classList.add('show'), 1500);
+
+  const start = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+  const end = { x: 0, y: 30, z: 125 };
+  const duration = 2200;
+  const t0 = performance.now();
+
+  function fly(now) {
+    const t = Math.min((now - t0) / duration, 1);
+    const e = 1 - Math.pow(1 - t, 3);
+    camera.position.x = start.x + (end.x - start.x) * e;
+    camera.position.y = start.y + (end.y - start.y) * e;
+    camera.position.z = start.z + (end.z - start.z) * e;
+    if (t < 1) requestAnimationFrame(fly);
+  }
+  requestAnimationFrame(fly);
+});
+
+// ---------- АНИМАЦИЯ ----------
+const clock = new THREE.Clock();
+
+function animate() {
+  const elapsed = clock.getElapsedTime();
+  const s = 14 + Math.sin(elapsed * 2) * 1.5;
+  core.scale.set(s, s, 1);
+
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
